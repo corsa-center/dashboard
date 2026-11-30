@@ -12,11 +12,10 @@ js:
 <p>
   The dashboard collects metrics for each package listed in
   <a href="https://github.com/corsa-center/metrics_packages">corsa-center/metrics_packages</a>,
-  one YAML file per package. Fill in the form to write that file. The button at the bottom then
-  opens GitHub's new-file page with it filled in: click <strong>Propose new file</strong> (or
-  <strong>Commit changes</strong>) and then <strong>Create pull request</strong>. GitHub forks the
-  repository for you if you can't write to it. You need a GitHub account, and everything in the
-  file is public. Metrics appear after a maintainer merges the pull request and the next daily
+  one YAML file per package. Fill in the form to write that file. The page then takes you to
+  GitHub to fork that repository, if you haven't already, and opens GitHub's new-file page with the
+  file filled in, where you create the pull request. You need a GitHub account, and everything in
+  the file is public. Metrics appear after a maintainer merges the pull request and the next daily
   collection runs.
 </p>
 
@@ -63,12 +62,17 @@ js:
       <label for="ap-description">Description</label>
       <input type="text" class="form-control" id="ap-description" name="description"
         placeholder="Leave blank to use the repository's description" />
+      <p class="help-block">
+        The dashboard shows the repository's own description when it has one. This is used only
+        when it doesn't.
+      </p>
     </div>
 
     <div class="form-group">
       <label for="ap-language">Primary language</label>
       <input type="text" class="form-control" id="ap-language" name="primary_language"
         placeholder="Leave blank to use the repository's language" />
+      <p class="help-block">Used only when the repository host doesn't report a language.</p>
     </div>
   </fieldset>
 
@@ -77,7 +81,12 @@ js:
 
     <div class="form-group">
       <label for="ap-homepage">Homepage</label>
-      <input type="url" class="form-control" id="ap-homepage" name="homepage" placeholder="https://" />
+      <input type="url" class="form-control" id="ap-homepage" name="homepage"
+        placeholder="Leave blank to use the repository's website, if it has one" />
+      <p class="help-block">
+        The project website linked from the dashboard. The repository's own website setting is used
+        when it has one; this is used only when it doesn't. With neither, no website link is shown.
+      </p>
     </div>
 
     <div class="form-group">
@@ -123,6 +132,10 @@ js:
         Your browser converts it to a SHA-256 hash, and only the hash goes in the file. The hash is
         public, so use a password you don't use anywhere else.
       </p>
+      <p class="help-block">
+        <strong>A forgotten password can't be recovered.</strong> It can only be replaced, by a pull
+        request that changes <code>password_sha256</code> in the package's file.
+      </p>
     </div>
   </fieldset>
 
@@ -134,12 +147,30 @@ js:
     </h3>
     <pre id="ap-yaml"></pre>
     <div class="alert alert-warning" id="ap-exists" hidden></div>
-    <p>
-      <a class="btn btn-primary" id="ap-open" target="_blank" rel="noopener">
-        <span class="fa fa-github" aria-hidden="true"></span> Open the pull request on GitHub
-      </a>
-      <button type="button" class="btn btn-default" id="ap-copy">Copy YAML</button>
-    </p>
+    <p><button type="button" class="btn btn-default" id="ap-copy">Copy YAML</button></p>
+    <ol class="ap-steps">
+      <li>
+        <p>
+          <strong>Fork the repository</strong>, unless you can write to it or already have a fork.
+          Keep the default settings and click <strong>Create fork</strong>. (GitHub's editor offers
+          to fork for you in the next step, but that button often fails, so fork first.)
+        </p>
+        <a class="btn btn-default" href="https://github.com/corsa-center/metrics_packages/fork"
+          target="_blank" rel="noopener">
+          <span class="fa fa-code-fork" aria-hidden="true"></span> Fork corsa-center/metrics_packages
+        </a>
+      </li>
+      <li>
+        <p>
+          <strong>Open the file on GitHub.</strong> Click <strong>Propose new file</strong> (or
+          <strong>Commit changes</strong>), then <strong>Create pull request</strong>. If you
+          forked, GitHub saves the file to a branch in your fork.
+        </p>
+        <a class="btn btn-primary" id="ap-open" target="_blank" rel="noopener">
+          <span class="fa fa-github" aria-hidden="true"></span> Open the pull request on GitHub
+        </a>
+      </li>
+    </ol>
     <p class="help-block">
       If GitHub's page opens empty, copy the YAML, paste it into the editor there, and name the
       file <code id="ap-filename-hint"></code>.

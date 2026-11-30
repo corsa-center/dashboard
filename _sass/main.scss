@@ -46,6 +46,32 @@ a:visited {
   }
 }
 
+/* "Add your package" call to action on the catalog's welcome text */
+.add-package-cta-wrap {
+  margin: 1.2rem 0 0;
+}
+
+.add-package-cta,
+.add-package-cta:visited {
+  display: inline-block;
+  padding: 14px 32px;
+  border-radius: 6px;
+  background-color: $primary-color;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: bold;
+  text-decoration: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: background-color 0.2s;
+
+  &:hover,
+  &:focus {
+    background-color: #007833;
+    color: #fff;
+    text-decoration: none;
+  }
+}
+
 .static-text a:hover {
   text-decoration: underline;
 }

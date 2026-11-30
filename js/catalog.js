@@ -999,8 +999,7 @@ function renderRepoListHeaderHtml() {
 
 /**
  * Render (or hide) the A-Z jump bar above the repo grid.
- * Only meaningful when the visible list is sorted alphabetically by name -
- * jumping to "L" makes no sense when the list is ordered by stars.
+ * Only meaningful when the visible list is sorted alphabetically by name.
  * @param {Array} items the already-filtered, already-sorted repo list
  * @param {boolean} isNameSort whether the current sort is by name
  */
@@ -1030,8 +1029,6 @@ function renderLetterJumpHtml(items, isNameSort) {
 }
 
 function renderRepoListHtml() {
-  const isOrderReversed = orderProp.startsWith('-');
-  const resolvedOrderProp = isOrderReversed ? orderProp.slice(1) : orderProp;
   // Safety check: ensure topicRepos array exists for this category
   if (!topicRepos[selectedCategoryIndex] || !Array.isArray(topicRepos[selectedCategoryIndex])) {
     console.error(`topicRepos[${selectedCategoryIndex}] is not valid`, topicRepos[selectedCategoryIndex]);
@@ -1042,9 +1039,6 @@ function renderRepoListHtml() {
     .filter((repo) => {
       // Filter out repos that haven't been fully populated yet
       if (!repo.name || !repo.owner) {
-        return false;
-      }
-      if (publishedOnly && !repo.published) {
         return false;
       }
       // If there's no filter text, include all repos
@@ -1062,21 +1056,26 @@ function renderRepoListHtml() {
     })
     .sort((a, b) => {
       // Use case-insensitive sorting for string properties
-      let x = a[resolvedOrderProp];
-      let y = b[resolvedOrderProp];
+      let x = a[orderProp];
+      let y = b[orderProp];
       if (typeof x === 'string') x = x.toLowerCase();
       if (typeof y === 'string') y = y.toLowerCase();
       return x < y ? -1 : x > y ? 1 : 0;
     });
-  if (isOrderReversed) {
-    items.reverse();
+  const publishedItems = items
+    .filter((repo) => {
+      return (!publishedOnly || repo.published !== false);
+    });
+  if (items.length > 0 && publishedItems.length === 0) {
+    REPO_SECTION_ELEMENT.innerHTML = `<p>${items.length} unpublished packages hidden.</p>`;
+    return;
   }
 
-  const isNameSort = resolvedOrderProp === 'name';
-  renderLetterJumpHtml(items, isNameSort);
+  const isNameSort = orderProp === 'name';
+  renderLetterJumpHtml(publishedItems, isNameSort);
   const seenLetters = new Set();
 
-  REPO_SECTION_ELEMENT.innerHTML = items
+  REPO_SECTION_ELEMENT.innerHTML = publishedItems
     .map((repo) => {
       let anchorId = '';
       if (isNameSort) {
@@ -1135,7 +1134,7 @@ function renderRepoListHtml() {
   const repoLinks = document.getElementsByClassName('repoLink');
   for (let i = 0; i < repoLinks.length; i++) {
     repoLinks[i].addEventListener('click', () => {
-      const repo = encodeURIComponent(items[i].nameWithOwner);
+      const repo = encodeURIComponent(publishedItems[i].nameWithOwner);
       setVisibleRepo(repo);
     });
   }
@@ -1363,7 +1362,6 @@ function setVisibleRepo(newValue, shouldPushState) {
                           category[count]['description'] = reposInfoObj[repo].description;
                           category[count]['ownerAvatar'] = reposInfoObj[repo].owner.avatarUrl;
                           category[count]['owner'] = ownerLogin(reposInfoObj[repo].owner);
-                          category[count]['stars'] = reposInfoObj[repo].stargazers.totalCount;
                           category[count]['gitUrl'] = reposInfoObj[repo].url;
                           category[count]['homepageUrl'] = reposInfoObj[repo].homepageUrl;
                           if (reposInfoObj[repo].primaryLanguage) {
@@ -1371,7 +1369,6 @@ function setVisibleRepo(newValue, shouldPushState) {
                           } else {
                             category[count]['language'] = '';
                           }
-                          category[count]['forks'] = reposInfoObj[repo].forks.totalCount;
                           if (reposInfoObj[repo].cdash) {
                             category[count]['cdash'] = reposInfoObj[repo].cdash
                           }
@@ -1488,7 +1485,7 @@ document.getElementById('orderProp').addEventListener('change', (e) => {
 
 // Show published only
 document.getElementById('publishedOnly').addEventListener('change', (e) => {
-  publishedOnly = !publishedOnly;
+  publishedOnly = e.target.checked;
   renderRepoListHtml();
 });
 

@@ -37,8 +37,6 @@ const ELEMENTS_ONLY_SINGLE_REPO = document.querySelectorAll('.catalog-single-onl
 let filterText = '';
 /**
  * Value of the dropdown which is visible on the category list view.
- *
- * if this starts with a '-', reverse the sort order
  */
 let orderProp = 'name';
 
@@ -1067,7 +1065,8 @@ function renderRepoListHtml() {
       return (!publishedOnly || repo.published !== false);
     });
   if (items.length > 0 && publishedItems.length === 0) {
-    REPO_SECTION_ELEMENT.innerHTML = `<p>${items.length} unpublished packages hidden.</p>`;
+    REPO_SECTION_ELEMENT.innerHTML = `<p>${items.length} unpublished package${items.length > 1 ? 's': ''} hidden.</p>`;
+    renderLetterJumpHtml([], false) // remove shortcut bar if it was showing
     return;
   }
 

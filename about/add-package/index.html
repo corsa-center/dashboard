@@ -12,11 +12,10 @@ js:
 <p>
   The dashboard collects metrics for each package listed in
   <a href="https://github.com/corsa-center/metrics_packages">corsa-center/metrics_packages</a>,
-  one YAML file per package. Fill in the form to write that file. The page then takes you to
-  GitHub to fork that repository, if you haven't already, and opens GitHub's new-file page with the
-  file filled in, where you create the pull request. You need a GitHub account, and everything in
-  the file is public. Metrics appear after a maintainer merges the pull request and the next daily
-  collection runs.
+  one YAML file per package. Fill in the form to write that file, then submit it as an issue in
+  that repository. A workflow checks the file and opens a pull request for a maintainer to review.
+  You need a GitHub account, and everything in the file is public. Metrics appear after the pull
+  request is merged and the next daily collection runs.
 </p>
 
 <form id="add-package-form" class="add-package-form" novalidate>
@@ -148,33 +147,21 @@ js:
     <pre id="ap-yaml"></pre>
     <div class="alert alert-warning" id="ap-exists" hidden></div>
     <p><button type="button" class="btn btn-default" id="ap-copy">Copy YAML</button></p>
-    <ol class="ap-steps">
-      <li>
-        <p>
-          <strong>Fork the repository</strong>, unless you can write to it or already have a fork.
-          Keep the default settings and click <strong>Create fork</strong>. (GitHub's editor offers
-          to fork for you in the next step, but that button often fails, so fork first.)
-        </p>
-        <a class="btn btn-default" href="https://github.com/corsa-center/metrics_packages/fork"
-          target="_blank" rel="noopener">
-          <span class="fa fa-code-fork" aria-hidden="true"></span> Fork corsa-center/metrics_packages
-        </a>
-      </li>
-      <li>
-        <p>
-          <strong>Open a pull request.</strong> The button opens GitHub's new-file page with your
-          file filled in. Click <strong>Propose new file</strong> (or <strong>Commit
-          changes</strong>), then <strong>Create pull request</strong>. If you forked, GitHub saves
-          the file to a branch in your fork.
-        </p>
-        <a class="btn btn-primary" id="ap-open" target="_blank" rel="noopener">
-          <span class="fa fa-github" aria-hidden="true"></span> Open a pull request on GitHub
-        </a>
-      </li>
-    </ol>
+    <p>
+      The button opens an <strong>Add a package</strong> issue on GitHub with your information
+      filled in. Click <strong>Submit new issue</strong>. The information will be checked and if
+      everything is ok, a pull request will be opened and the link added to the issue. If the check
+      fails, a comment with a description of the problem will be added to the issue, which can be
+      edited and resubmitted.
+    </p>
+    <p>
+      <a class="btn btn-primary" id="ap-open" target="_blank" rel="noopener">
+        <span class="fa fa-github" aria-hidden="true"></span> Submit on GitHub
+      </a>
+    </p>
     <p class="help-block">
-      If GitHub's page opens empty, copy the YAML, paste it into the editor there, and name the
-      file <code id="ap-filename-hint"></code>.
+      If the issue opens empty, copy the YAML and paste it into the issue's
+      <strong>Package file</strong> field.
     </p>
   </div>
 

@@ -50,7 +50,7 @@ When in doubt, contact your division representative further guidance.
 
 ### How do I include my repo in this website’s catalog?
 
-First check if your repository is included on this website’s home page and [full catalog]({{ '/' | relative_url }}). If not, use the [Add a Package]({{ '/about/add-package/' | relative_url }}) form. It opens a pull request to [corsa-center/metrics_packages](https://github.com/corsa-center/metrics_packages) that adds your package, and the dashboard starts collecting its metrics once a maintainer merges it.
+First check if your repository is included on this website’s home page and [full catalog]({{ '/' | relative_url }}). If not, use the [Add a Package]({{ '/about/add-package/' | relative_url }}) form. It opens an issue in [corsa-center/metrics_packages](https://github.com/corsa-center/metrics_packages) with your package's file filled in. A workflow there checks the file and opens a pull request, and the dashboard starts collecting the package's metrics once a maintainer merges it.
 
 ### How do I let people know about my new repo?
 

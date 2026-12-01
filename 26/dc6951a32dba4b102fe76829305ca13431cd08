@@ -1,0 +1,19 @@
+about/add-package/index.html
+  s_ce7e23b177f12c::t_20ec493c2fdcb9 151-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26dc6951a32dba4b102fe76829305ca13431cd08",
+  "prompts": {},
+  "sessions": {
+    "s_ce7e23b177f12c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "68e88d27-7c13-4160-9be8-4b52e12ed6e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}

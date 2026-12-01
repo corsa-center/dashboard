@@ -41,9 +41,9 @@ let filterText = '';
 let orderProp = 'name';
 
 /**
- * Value of the published checkbox.
+ * Value of the published checkbox. Use check setting to avoid Firefox unchecking on reload.
  */
-let publishedOnly = true;
+let publishedOnly = document.getElementById('publishedOnly').checked;
 /**
  * Index of the active category from the catData array, relevant for showing visible repositories on the category list view.
  *
@@ -1066,7 +1066,7 @@ function renderRepoListHtml() {
     });
   if (items.length > 0 && publishedItems.length === 0) {
     REPO_SECTION_ELEMENT.innerHTML = `<p>${items.length} unpublished package${items.length > 1 ? 's': ''} hidden.</p>`;
-    renderLetterJumpHtml([], false) // remove shortcut bar if it was showing
+    renderLetterJumpHtml([], false); // remove shortcut bar if it was showing
     return;
   }
 

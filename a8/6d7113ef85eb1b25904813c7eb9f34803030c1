@@ -1,0 +1,23 @@
+js/add-package.js
+  s_ce7e23b177f12c::t_69404f10bdbd15 3-5,196-197,199-201,203,255
+about/add-package/index.html
+  s_ce7e23b177f12c::t_56e6b5a8790cea 15-18,150-160,162-163
+about/faq.md
+  s_ce7e23b177f12c::t_69404f10bdbd15 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a86d7113ef85eb1b25904813c7eb9f34803030c1",
+  "prompts": {},
+  "sessions": {
+    "s_ce7e23b177f12c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "68e88d27-7c13-4160-9be8-4b52e12ed6e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}

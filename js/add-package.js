@@ -1,8 +1,8 @@
 /**
  * "Add a Package" form. Builds a package_config YAML file for
- * corsa-center/metrics_packages and a link to GitHub's new-file page with that
- * file filled in, so the submitter opens the pull request from their own
- * account. Nothing is sent anywhere by this page except read-only requests to
+ * corsa-center/metrics_packages and a link to that repository's "Add a
+ * package" issue form with the file filled in. A workflow there checks the
+ * file and opens the pull request, so the submitter doesn't need a fork. Nothing is sent anywhere by this page except read-only requests to
  * the public GitHub and GitLab APIs.
  */
 (function () {
@@ -193,13 +193,14 @@
     return lines.join('\n') + '\n';
   }
 
-  function newFileUrl(fileName, yaml, name) {
+  /** The "Add a package" issue form (.github/ISSUE_TEMPLATE/add-package.yml), filled in. */
+  function issueUrl(yaml, name) {
     const params = new URLSearchParams({
-      filename: `${CONFIG_DIR}/${fileName}`,
-      value: yaml,
-      message: `Add ${name}`,
+      template: 'add-package.yml',
+      title: `Add package: ${name}`,
+      package_file: yaml,
     });
-    return `https://github.com/${PACKAGES_REPO}/new/${PACKAGES_BRANCH}?${params}`;
+    return `https://github.com/${PACKAGES_REPO}/issues/new?${params}`;
   }
 
   /** Warn when a package_config file of the same name is already there. */
@@ -250,9 +251,8 @@
     const fileName = configFileName(repo);
     const yaml = await buildYaml(repo);
     $('ap-filename').textContent = `${CONFIG_DIR}/${fileName}`;
-    $('ap-filename-hint').textContent = `${CONFIG_DIR}/${fileName}`;
     $('ap-yaml').textContent = yaml;
-    $('ap-open').href = newFileUrl(fileName, yaml, field('name'));
+    $('ap-open').href = issueUrl(yaml, field('name'));
     $('ap-preview').hidden = false;
     $('ap-build').hidden = true;
     $('ap-preview').scrollIntoView({ behavior: 'smooth', block: 'start' });

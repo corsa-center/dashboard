@@ -37,10 +37,13 @@ const ELEMENTS_ONLY_SINGLE_REPO = document.querySelectorAll('.catalog-single-onl
 let filterText = '';
 /**
  * Value of the dropdown which is visible on the category list view.
- *
- * if this starts with a '-', reverse the sort order
  */
 let orderProp = 'name';
+
+/**
+ * Value of the published checkbox. Use check setting to avoid Firefox unchecking on reload.
+ */
+let publishedOnly = document.getElementById('publishedOnly').checked;
 /**
  * Index of the active category from the catData array, relevant for showing visible repositories on the category list view.
  *
@@ -994,8 +997,7 @@ function renderRepoListHeaderHtml() {
 
 /**
  * Render (or hide) the A-Z jump bar above the repo grid.
- * Only meaningful when the visible list is sorted alphabetically by name -
- * jumping to "L" makes no sense when the list is ordered by stars.
+ * Only meaningful when the visible list is sorted alphabetically by name.
  * @param {Array} items the already-filtered, already-sorted repo list
  * @param {boolean} isNameSort whether the current sort is by name
  */
@@ -1025,8 +1027,6 @@ function renderLetterJumpHtml(items, isNameSort) {
 }
 
 function renderRepoListHtml() {
-  const isOrderReversed = orderProp.startsWith('-');
-  const resolvedOrderProp = isOrderReversed ? orderProp.slice(1) : orderProp;
   // Safety check: ensure topicRepos array exists for this category
   if (!topicRepos[selectedCategoryIndex] || !Array.isArray(topicRepos[selectedCategoryIndex])) {
     console.error(`topicRepos[${selectedCategoryIndex}] is not valid`, topicRepos[selectedCategoryIndex]);
@@ -1054,21 +1054,27 @@ function renderRepoListHtml() {
     })
     .sort((a, b) => {
       // Use case-insensitive sorting for string properties
-      let x = a[resolvedOrderProp];
-      let y = b[resolvedOrderProp];
+      let x = a[orderProp];
+      let y = b[orderProp];
       if (typeof x === 'string') x = x.toLowerCase();
       if (typeof y === 'string') y = y.toLowerCase();
       return x < y ? -1 : x > y ? 1 : 0;
     });
-  if (isOrderReversed) {
-    items.reverse();
+  const publishedItems = items
+    .filter((repo) => {
+      return (!publishedOnly || repo.published !== false);
+    });
+  if (items.length > 0 && publishedItems.length === 0) {
+    REPO_SECTION_ELEMENT.innerHTML = `<p>${items.length} unpublished package${items.length > 1 ? 's': ''} hidden.</p>`;
+    renderLetterJumpHtml([], false); // remove shortcut bar if it was showing
+    return;
   }
 
-  const isNameSort = resolvedOrderProp === 'name';
-  renderLetterJumpHtml(items, isNameSort);
+  const isNameSort = orderProp === 'name';
+  renderLetterJumpHtml(publishedItems, isNameSort);
   const seenLetters = new Set();
 
-  REPO_SECTION_ELEMENT.innerHTML = items
+  REPO_SECTION_ELEMENT.innerHTML = publishedItems
     .map((repo) => {
       let anchorId = '';
       if (isNameSort) {
@@ -1081,7 +1087,7 @@ function renderRepoListHtml() {
       }
       return `
   <div class="catalog-grid-item" ${anchorId ? `id="${anchorId}"` : ''}>
-    ${repo.published !== false ? '' : '<span class="fa fa-lock catalog-lock-icon" title="Not public" aria-label="Not public"></span>'}
+    ${repo.published !== false ? '' : '<span class="fa fa-lock catalog-lock-icon" title="Not published" aria-label="Not published"></span>'}
     <a class="repoLink">
       <h3 class="text-center">
         <span title="Name">${repo.name}</span>
@@ -1127,7 +1133,7 @@ function renderRepoListHtml() {
   const repoLinks = document.getElementsByClassName('repoLink');
   for (let i = 0; i < repoLinks.length; i++) {
     repoLinks[i].addEventListener('click', () => {
-      const repo = encodeURIComponent(items[i].nameWithOwner);
+      const repo = encodeURIComponent(publishedItems[i].nameWithOwner);
       setVisibleRepo(repo);
     });
   }
@@ -1355,7 +1361,6 @@ function setVisibleRepo(newValue, shouldPushState) {
                           category[count]['description'] = reposInfoObj[repo].description;
                           category[count]['ownerAvatar'] = reposInfoObj[repo].owner.avatarUrl;
                           category[count]['owner'] = ownerLogin(reposInfoObj[repo].owner);
-                          category[count]['stars'] = reposInfoObj[repo].stargazers.totalCount;
                           category[count]['gitUrl'] = reposInfoObj[repo].url;
                           category[count]['homepageUrl'] = reposInfoObj[repo].homepageUrl;
                           if (reposInfoObj[repo].primaryLanguage) {
@@ -1363,7 +1368,6 @@ function setVisibleRepo(newValue, shouldPushState) {
                           } else {
                             category[count]['language'] = '';
                           }
-                          category[count]['forks'] = reposInfoObj[repo].forks.totalCount;
                           if (reposInfoObj[repo].cdash) {
                             category[count]['cdash'] = reposInfoObj[repo].cdash
                           }
@@ -1475,6 +1479,12 @@ document.getElementById('searchText').addEventListener('input', (e) => {
 // sorting
 document.getElementById('orderProp').addEventListener('change', (e) => {
   orderProp = e.target.value;
+  renderRepoListHtml();
+});
+
+// Show published only
+document.getElementById('publishedOnly').addEventListener('change', (e) => {
+  publishedOnly = e.target.checked;
   renderRepoListHtml();
 });
 

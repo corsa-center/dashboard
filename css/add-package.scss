@@ -1,0 +1,86 @@
+---
+---
+
+/* "Add a Package" form (about/add-package/) */
+
+.add-package-form {
+  max-width: 720px;
+  margin-bottom: 40px;
+
+  [hidden] {
+    display: none !important;
+  }
+
+  fieldset {
+    margin-bottom: 20px;
+  }
+
+  legend {
+    font-size: 18px;
+    margin-bottom: 12px;
+  }
+
+  .ap-required {
+    font-size: 12px;
+    font-weight: normal;
+    color: #a94442;
+    margin-left: 4px;
+  }
+
+  .ap-preview {
+    margin: 20px 0;
+
+    h3 {
+      font-size: 16px;
+      margin-top: 0;
+    }
+
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  }
+
+  /* Draw the radios ourselves: in a Safari window that isn't in front, the
+     native checked radio loses its ring and reads as a stray dot. */
+  input[type='radio'] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    border: 1px solid #767676;
+    border-radius: 50%;
+    background: #fff;
+    cursor: pointer;
+
+    &:checked {
+      border-color: #005a5b;
+      background: #005a5b;
+      box-shadow: inset 0 0 0 3px #fff;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #005a5b;
+      outline-offset: 2px;
+    }
+  }
+
+  .ap-steps {
+    padding-left: 20px;
+    margin-top: 16px;
+
+    li {
+      margin-bottom: 16px;
+    }
+
+    p {
+      margin-bottom: 8px;
+    }
+  }
+
+  #ap-errors ul {
+    margin: 0;
+    padding-left: 20px;
+  }
+}

@@ -1155,7 +1155,6 @@ function onCategoryUpdate(categoryIdx) {
       ELEMENT_WELCOME_TEXT.classList.add(HIDDEN_CLASS);
     }
   }
-  renderRepoListHeaderHtml();
   renderRepoListHtml();
 }
 
@@ -1288,7 +1287,6 @@ function setVisibleRepo(newValue, shouldPushState) {
           // (catData/topicRepos are still populated per-category below since that
           // grouping is still useful internally, e.g. for ordering.)
           selectedCategoryIndex = 0;
-          renderRepoListHeaderHtml();
 
           // map topics to categories - first try CASS explicit mapping, then fall back to topics
           fetch(`${window.config.baseUrl}/catalog/category_mapping.json`)

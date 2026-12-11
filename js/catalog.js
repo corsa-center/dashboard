@@ -19,8 +19,6 @@ const HIDDEN_CLASS = 'hidden';
 const REPO_SECTION_ELEMENT = document.getElementById('repositories');
 const ELEMENT_LETTER_JUMP = document.getElementById('letter-jump');
 const ELEMENT_PAGINATION = document.getElementById('catalog-pagination');
-const REPO_HEADER_ELEMENT = document.getElementById('category-header');
-const ELEMENT_WELCOME_TEXT = document.getElementById('welcome-text');
 
 const ELEMENT_SEARCH = document.getElementById('searchText');
 
@@ -35,11 +33,11 @@ let searchTimeout;
 /** How long typing must pause before the list is filtered again. */
 const SEARCH_DELAY_MS = 150;
 /**
- * Value of the text field which is visible on the category list view.
+ * Value of the text field which is visible on the list view.
  */
 let filterText = '';
 /**
- * Value of the dropdown which is visible on the category list view.
+ * Value of the dropdown which is visible on the list view.
  */
 let orderProp = 'name';
 
@@ -48,36 +46,11 @@ let orderProp = 'name';
  */
 let publishedOnly = document.getElementById('publishedOnly').checked;
 /**
- * Index of the active category from the catData array, relevant for showing visible repositories on the category list view.
- *
- * This value will also be tracked in the URL, but as the category's "urlParam".
- */
-let selectedCategoryIndex = 0;
-/**
  * Value of the visible repository. Also gets tracked in the URL.
  *
- * If this is an empty string or nullish - show category list view. Otherwise, show repository detail view
+ * If this is an empty string or nullish - show the list. Otherwise, show repository detail view
  */
 let visibleRepo = '';
-/**
- * category data which gets populated from an initial fetch. the first item is a hardcoded value meant to represent no filter
- */
-const catData = [
-  {
-    title: 'ALL SOFTWARE',
-    icon: {
-      path: '/assets/images/categories/catalog.svg', // don't use baseUrl here, we'll add it in the src of the img tag
-      alt: 'All Software',
-    },
-    description: {
-      short: `Browse all ${window.config.labName} open source projects`,
-      long: '',
-    },
-    displayTitle: 'All Software',
-    urlParam: 'all',
-    topics: [],
-  },
-];
 /**
  * Every repository the catalog lists, as built by toListItem(). Empty until
  * the index has loaded.
@@ -92,37 +65,13 @@ let currentPage = 1;
  */
 let pageSize = Number(document.getElementById('pageSize').value) || 50;
 /**
- * flag which will permanently be set to "true" once user visits category list page
+ * Set once the list has started loading, so it loads only once.
  */
-let hasUserVisitedCategoryListPageYet = false;
+let hasListLoaded = false;
 
 /////////////////////////////////////////////////////////
 //////////// UTIL FUNCTIONS ////////////////////////////
 /////////////////////////////////////////////////////////
-
-/**
- *
- * @param {String} str provided string
- * @returns string with first character of each word capitalized
- */
-function titleCase(str) {
-  return str
-    .toLowerCase()
-    .split(' ')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
-
-//check if repo is tagged as one of the categories
-function containsTopics(catTopics, repoTopics) {
-  if (!catTopics.length) return true;
-  for (let i = 0; i < catTopics.length; i++) {
-    if (repoTopics.includes(catTopics[i])) {
-      return true;
-    }
-  }
-  return false;
-}
 
 /**
  * repo.owner from intReposInfo.json is a GitHub-style {login, avatarUrl}
@@ -164,7 +113,7 @@ function renderSingleRepoError(queryParam) {
   ELEMENT_SINGLE_REPO_TARGET.innerHTML = `
     <h2><span class="fa fa-exclamation-circle"></span> Whoops...</h2>
     <p>${
-      queryParam ? `The repository ${queryParam} is not in our catalog.` : 'No repository specified in the URL (i.e. "?category=&repo=").'
+      queryParam ? `The repository ${queryParam} is not in our catalog.` : 'No repository specified in the URL (i.e. "?repo=owner/name").'
     }</p>
   `;
 }
@@ -1004,25 +953,6 @@ function attachTooltipHandlers(container) {
 //////////// REPO LIST RENDER FUNCTIONS /////////////
 /////////////////////////////////////////////////////////
 
-function renderRepoListHeaderHtml() {
-  // selectedCategoryIndex will be set to a valid number on initialization
-  const category = catData[selectedCategoryIndex];
-  REPO_HEADER_ELEMENT.innerHTML = `
-    <img
-      src="${window.config.baseUrl}${category.icon.path}"
-      width="125"
-      height="125"
-      alt="${category.icon.alt}"
-      title="${category.icon.alt}"
-      loading="lazy"
-    />
-    <div class="title-description">
-      <h2>${category.title}</h2>
-      <p>${category.description.short}${category.description.long}</p>
-    </div>
-  `;
-}
-
 /**
  * The letter a repository is filed under in the A-Z jump bar.
  * @param {Object} repo item from allRepos
@@ -1266,29 +1196,11 @@ function loadRepoIndex() {
     .then((json) => Object.entries(json.data).map(([key, info]) => toListItem(key, info)));
 }
 
-/**
- * Call when the user updates category (either through the UI or through the browser)
- *
- * @param {number} categoryIdx selected index of the category
- */
-function onCategoryUpdate(categoryIdx) {
-  selectedCategoryIndex = categoryIdx;
-  // Show welcome text only for "All Software" category (index 0)
-  if (ELEMENT_WELCOME_TEXT) {
-    if (categoryIdx === 0) {
-      ELEMENT_WELCOME_TEXT.classList.remove(HIDDEN_CLASS);
-    } else {
-      ELEMENT_WELCOME_TEXT.classList.add(HIDDEN_CLASS);
-    }
-  }
-  renderRepoListHtml();
-}
-
 ////////////////////////////////////////////////
 ///////////// MAIN UPDATE FUNCTIONS /////////////
 ////////////////////////////////////////////////
 
-function showCategoryList() {
+function showRepoList() {
   setTimeout(() => window.scrollTo({ top: 0, behavior: 'auto' }), 0);
   ELEMENTS_ONLY_LIST.forEach((ele) => ele.classList.remove(HIDDEN_CLASS));
   ELEMENTS_ONLY_SINGLE_REPO.forEach((ele) => ele.classList.add(HIDDEN_CLASS));
@@ -1380,7 +1292,7 @@ function renderWithPassword(repoName, passwordHash, onUnlock) {
 
 /**
  *
- * User has selected a visible repository. If user selects empty repository, render category list instead.
+ * User has selected a visible repository. If user selects empty repository, render the list instead.
  *
  * @param {string} newValue the next repo to change
  * @param {boolean} shouldPushState Set to true the first time the user navigates to the catalog, or navigates from history.
@@ -1390,8 +1302,8 @@ function renderWithPassword(repoName, passwordHash, onUnlock) {
 function setVisibleRepo(newValue, shouldPushState) {
   visibleRepo = newValue;
   if (!visibleRepo) {
-    if (!hasUserVisitedCategoryListPageYet) {
-      hasUserVisitedCategoryListPageYet = true;
+    if (!hasListLoaded) {
+      hasListLoaded = true;
       REPO_SECTION_ELEMENT.innerHTML = '<p>Loading packages…</p>';
       loadRepoIndex()
         .then((repos) => {
@@ -1403,16 +1315,16 @@ function setVisibleRepo(newValue, shouldPushState) {
           REPO_SECTION_ELEMENT.innerHTML = '<p>Error loading repositories.</p>';
         });
     }
-    showCategoryList();
+    showRepoList();
   } else {
     renderSingleRepo(decodeURIComponent(visibleRepo));
     showSingleRepo();
   }
   if (!shouldPushState) {
     window.history.pushState(
-      { categoryIndex: selectedCategoryIndex, repo: visibleRepo },
+      { repo: visibleRepo },
       '',
-      `?category=${catData[selectedCategoryIndex].urlParam}&repo=${visibleRepo}`,
+      visibleRepo ? `?repo=${visibleRepo}` : window.location.pathname,
     );
   }
 }
@@ -1476,8 +1388,11 @@ function rememberUnlock(repoName, passwordHash, remember) {
 ////////////////////// INIT /////////////////////////////////////
 /////////////////////////////////////////////////////////////////
 
-// Sets initial category page
+// Sets initial page
 const repoFromUrl = new URLSearchParams(window.location.search).get('repo') || '';
+// Record the repo in this first history entry too, so coming Back to it
+// shows that repo rather than the list.
+window.history.replaceState({ repo: repoFromUrl }, '');
 setVisibleRepo(repoFromUrl, true);
 
 ////////////////////////////////////////////////////////////////
@@ -1532,7 +1447,7 @@ REPO_SECTION_ELEMENT.addEventListener('click', (e) => {
   if (link) setVisibleRepo(link.dataset.repo);
 });
 
-// back button on category list
+// back button on a repository's page
 document.getElementById('category-list-btn').addEventListener('click', () => {
   setVisibleRepo('');
 });
@@ -1543,11 +1458,5 @@ window.addEventListener('popstate', (e) => {
   const hasOldRepoState = !!oldRepoState;
   if (!hasOldRepoState || oldRepoState !== visibleRepo) {
     setVisibleRepo(hasOldRepoState ? oldRepoState : '', true);
-  }
-
-  const oldCategoryState = e.state?.categoryIndex;
-  const hasOldCategoryState = typeof oldCategoryState === 'number';
-  if (!hasOldCategoryState || oldCategoryState !== selectedCategoryIndex) {
-    onCategoryUpdate(hasOldCategoryState ? oldCategoryState : 0);
   }
 });

@@ -66,7 +66,7 @@ jobs:
           if [[ "$LATEST_DAY" < "$(date -u -d '2 days ago' +%Y%m%d)" ]]; then
             echo "::warning::Newest generated dashboard data is from $LATEST_DAY"
           fi
-          for f in intReposInfo.json intRepos_Topics.json intRepos_Dependencies.json dependencyInfo.json \
+          for f in intReposInfo.json intRepos_Dependencies.json dependencyInfo.json \
                    spackPackageDependencies.json spackPackageDependents.json; do
             cp "$LATEST/$f" "explore/github-data/$f"
           done
@@ -92,6 +92,11 @@ jobs:
           done
 
           rm -rf .metrics_data
+
+      # The catalog loads a small index for its list and one repository's
+      # file for its page, instead of all of intReposInfo.json for each.
+      - name: Build catalog index
+        run: python3 .github/scripts/build_catalog_data.py explore/github-data
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1.321.0

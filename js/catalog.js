@@ -18,8 +18,7 @@ const HIDDEN_CLASS = 'hidden';
 
 const REPO_SECTION_ELEMENT = document.getElementById('repositories');
 const ELEMENT_LETTER_JUMP = document.getElementById('letter-jump');
-const REPO_HEADER_ELEMENT = document.getElementById('category-header');
-const ELEMENT_WELCOME_TEXT = document.getElementById('welcome-text');
+const ELEMENT_PAGINATION = document.getElementById('catalog-pagination');
 
 const ELEMENT_SEARCH = document.getElementById('searchText');
 
@@ -30,13 +29,15 @@ const ELEMENTS_ONLY_SINGLE_REPO = document.querySelectorAll('.catalog-single-onl
 
 /** STATE VARIABLES */
 
-//let searchTimeout; // TODO uncomment debounce once we have enough data
+let searchTimeout;
+/** How long typing must pause before the list is filtered again. */
+const SEARCH_DELAY_MS = 150;
 /**
- * Value of the text field which is visible on the category list view.
+ * Value of the text field which is visible on the list view.
  */
 let filterText = '';
 /**
- * Value of the dropdown which is visible on the category list view.
+ * Value of the dropdown which is visible on the list view.
  */
 let orderProp = 'name';
 
@@ -45,72 +46,32 @@ let orderProp = 'name';
  */
 let publishedOnly = document.getElementById('publishedOnly').checked;
 /**
- * Index of the active category from the catData array, relevant for showing visible repositories on the category list view.
- *
- * This value will also be tracked in the URL, but as the category's "urlParam".
- */
-let selectedCategoryIndex = 0;
-/**
  * Value of the visible repository. Also gets tracked in the URL.
  *
- * If this is an empty string or nullish - show category list view. Otherwise, show repository detail view
+ * If this is an empty string or nullish - show the list. Otherwise, show repository detail view
  */
 let visibleRepo = '';
 /**
- * category data which gets populated from an initial fetch. the first item is a hardcoded value meant to represent no filter
+ * Every repository the catalog lists, as built by toListItem(). Empty until
+ * the index has loaded.
  */
-const catData = [
-  {
-    title: 'ALL SOFTWARE',
-    icon: {
-      path: '/assets/images/categories/catalog.svg', // don't use baseUrl here, we'll add it in the src of the img tag
-      alt: 'All Software',
-    },
-    description: {
-      short: `Browse all ${window.config.labName} open source projects`,
-      long: '',
-    },
-    displayTitle: 'All Software',
-    urlParam: 'all',
-    topics: [],
-  },
-];
+let allRepos = [];
 /**
- * Mapping of repositories to topics
+ * Page of the filtered, sorted list being shown, counted from 1.
  */
-const topicRepos = [];
+let currentPage = 1;
 /**
- * flag which will permanently be set to "true" once user visits category list page
+ * Repositories per page, from the page-size dropdown.
  */
-let hasUserVisitedCategoryListPageYet = false;
+let pageSize = Number(document.getElementById('pageSize').value) || 50;
+/**
+ * Set once the list has started loading, so it loads only once.
+ */
+let hasListLoaded = false;
 
 /////////////////////////////////////////////////////////
 //////////// UTIL FUNCTIONS ////////////////////////////
 /////////////////////////////////////////////////////////
-
-/**
- *
- * @param {String} str provided string
- * @returns string with first character of each word capitalized
- */
-function titleCase(str) {
-  return str
-    .toLowerCase()
-    .split(' ')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
-
-//check if repo is tagged as one of the categories
-function containsTopics(catTopics, repoTopics) {
-  if (!catTopics.length) return true;
-  for (let i = 0; i < catTopics.length; i++) {
-    if (repoTopics.includes(catTopics[i])) {
-      return true;
-    }
-  }
-  return false;
-}
 
 /**
  * repo.owner from intReposInfo.json is a GitHub-style {login, avatarUrl}
@@ -152,7 +113,7 @@ function renderSingleRepoError(queryParam) {
   ELEMENT_SINGLE_REPO_TARGET.innerHTML = `
     <h2><span class="fa fa-exclamation-circle"></span> Whoops...</h2>
     <p>${
-      queryParam ? `The repository ${queryParam} is not in our catalog.` : 'No repository specified in the URL (i.e. "?category=&repo=").'
+      queryParam ? `The repository ${queryParam} is not in our catalog.` : 'No repository specified in the URL (i.e. "?repo=owner/name").'
     }</p>
   `;
 }
@@ -254,12 +215,9 @@ function renderSingleRepoHTML(repo) {
  * @param {string} queryParam parameter which was decoded from URL query parameter
  */
 function renderSingleRepo(queryParam) {
-  fetch(`${window.config.baseUrl}/explore/github-data/intReposInfo.json`)
-    .then((res) => res.json())
-    .then((infoJson) => {
-      const reposObj = infoJson.data;
-      if (reposObj.hasOwnProperty(queryParam)) {
-        const repo = reposObj[queryParam];
+  fetchRepoInfo(queryParam)
+    .then((repo) => {
+      if (repo) {
         const hasClangTidyMetrics = !!repo.clangTidyMetrics;
         fetchMetrics(queryParam).then((metricsData) => {
           const showRepo = () => {
@@ -976,29 +934,21 @@ function attachTooltipHandlers(container) {
 //////////// REPO LIST RENDER FUNCTIONS /////////////
 /////////////////////////////////////////////////////////
 
-function renderRepoListHeaderHtml() {
-  // selectedCategoryIndex will be set to a valid number on initialization
-  const category = catData[selectedCategoryIndex];
-  REPO_HEADER_ELEMENT.innerHTML = `
-    <img
-      src="${window.config.baseUrl}${category.icon.path}"
-      width="125"
-      height="125"
-      alt="${category.icon.alt}"
-      title="${category.icon.alt}"
-      loading="lazy"
-    />
-    <div class="title-description">
-      <h2>${category.title}</h2>
-      <p>${category.description.short}${category.description.long}</p>
-    </div>
-  `;
+/**
+ * The letter a repository is filed under in the A-Z jump bar.
+ * @param {Object} repo item from allRepos
+ * @returns {string} 'A' to 'Z', or '#' for anything else
+ */
+function repoLetter(repo) {
+  const firstChar = repo.name.charAt(0).toUpperCase();
+  return /[A-Z]/.test(firstChar) ? firstChar : '#';
 }
 
 /**
  * Render (or hide) the A-Z jump bar above the repo grid.
  * Only meaningful when the visible list is sorted alphabetically by name.
- * @param {Array} items the already-filtered, already-sorted repo list
+ * A letter's button turns to the page its first repository is on.
+ * @param {Array} items the whole filtered, sorted repo list, not just this page
  * @param {boolean} isNameSort whether the current sort is by name
  */
 function renderLetterJumpHtml(items, isNameSort) {
@@ -1008,78 +958,127 @@ function renderLetterJumpHtml(items, isNameSort) {
     ELEMENT_LETTER_JUMP.classList.add(HIDDEN_CLASS);
     return;
   }
-  const availableLetters = new Set(
-    items.map((repo) => {
-      const firstChar = repo.name.charAt(0).toUpperCase();
-      return /[A-Z]/.test(firstChar) ? firstChar : '#';
-    }),
-  );
+  const firstIndex = new Map();
+  items.forEach((repo, i) => {
+    const letter = repoLetter(repo);
+    if (!firstIndex.has(letter)) firstIndex.set(letter, i);
+  });
   const letters = ['#', ...Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))];
   ELEMENT_LETTER_JUMP.innerHTML = letters
-    .map((letter) => `<button type="button" data-letter="${letter}" ${availableLetters.has(letter) ? '' : 'disabled'}>${letter}</button>`)
+    .map((letter) => `<button type="button" data-letter="${letter}" ${firstIndex.has(letter) ? '' : 'disabled'}>${letter}</button>`)
     .join('');
   ELEMENT_LETTER_JUMP.classList.remove(HIDDEN_CLASS);
   ELEMENT_LETTER_JUMP.querySelectorAll('button:not([disabled])').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const page = Math.floor(firstIndex.get(btn.dataset.letter) / pageSize) + 1;
+      if (page !== currentPage) {
+        currentPage = page;
+        renderRepoListHtml();
+      }
       document.getElementById(`letter-${btn.dataset.letter}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
 }
 
+/**
+ * The repositories matching the search text and published checkbox, sorted.
+ * @returns {{items: Array, hiddenUnpublished: number}} the list, and how many
+ *   matching repositories the published checkbox hid
+ */
+function getVisibleRepos() {
+  const matching = filterText ? allRepos.filter((repo) => repo.searchText.includes(filterText)) : allRepos;
+  const items = matching.filter((repo) => !publishedOnly || repo.published !== false);
+  const sortKey = orderProp === 'owner' ? 'ownerSortKey' : 'nameSortKey';
+  items.sort((a, b) => (a[sortKey] < b[sortKey] ? -1 : a[sortKey] > b[sortKey] ? 1 : 0));
+  return { items, hiddenUnpublished: matching.length - items.length };
+}
+
+/**
+ * Page numbers to offer: the first, the last, and those near the current page,
+ * with null where a run of pages is left out.
+ * @param {number} page current page
+ * @param {number} pageCount number of pages
+ * @returns {Array<number|null>}
+ */
+function pageNumbers(page, pageCount) {
+  const shown = new Set([1, pageCount]);
+  for (let p = page - 2; p <= page + 2; p++) {
+    if (p >= 1 && p <= pageCount) shown.add(p);
+  }
+  const sorted = [...shown].sort((a, b) => a - b);
+  const result = [];
+  sorted.forEach((p, i) => {
+    if (i > 0 && p - sorted[i - 1] > 1) result.push(null);
+    result.push(p);
+  });
+  return result;
+}
+
+/**
+ * Render the "Showing a–b of n" line and the page buttons below the grid.
+ * @param {number} total number of repositories in the filtered list
+ * @param {number} pageCount number of pages
+ */
+function renderPaginationHtml(total, pageCount) {
+  if (!ELEMENT_PAGINATION) return;
+  if (!total) {
+    ELEMENT_PAGINATION.innerHTML = '';
+    return;
+  }
+  const first = (currentPage - 1) * pageSize + 1;
+  const last = Math.min(currentPage * pageSize, total);
+  const summary = `<p class="catalog-pagination-summary">Showing ${first.toLocaleString()}–${last.toLocaleString()} of ${total.toLocaleString()}</p>`;
+  if (pageCount <= 1) {
+    ELEMENT_PAGINATION.innerHTML = summary;
+    return;
+  }
+  const button = (page, label, ariaLabel, disabled) =>
+    `<button type="button" data-page="${page}" aria-label="${ariaLabel}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+  const numbers = pageNumbers(currentPage, pageCount)
+    .map((p) =>
+      p === null
+        ? '<span class="catalog-pagination-gap" aria-hidden="true">…</span>'
+        : p === currentPage
+          ? `<button type="button" aria-current="page" disabled>${p}</button>`
+          : button(p, p, `Page ${p}`, false),
+    )
+    .join('');
+  ELEMENT_PAGINATION.innerHTML = `
+    ${summary}
+    <div class="catalog-pagination-pages">
+      ${button(currentPage - 1, '&lsaquo; Prev', 'Previous page', currentPage === 1)}
+      ${numbers}
+      ${button(currentPage + 1, 'Next &rsaquo;', 'Next page', currentPage === pageCount)}
+    </div>
+  `;
+}
+
 function renderRepoListHtml() {
-  // Safety check: ensure topicRepos array exists for this category
-  if (!topicRepos[selectedCategoryIndex] || !Array.isArray(topicRepos[selectedCategoryIndex])) {
-    console.error(`topicRepos[${selectedCategoryIndex}] is not valid`, topicRepos[selectedCategoryIndex]);
-    REPO_SECTION_ELEMENT.innerHTML = '<p>Error loading repositories for this category.</p>';
-    return;
-  }
-  const items = topicRepos[selectedCategoryIndex]
-    .filter((repo) => {
-      // Filter out repos that haven't been fully populated yet
-      if (!repo.name || !repo.owner) {
-        return false;
-      }
-      // If there's no filter text, include all repos
-      if (!filterText) {
-        return true;
-      }
-      // Otherwise, check if any field matches the filter text
-      return (
-        repo.name.toLowerCase().includes(filterText) ||
-        repo.owner.toLowerCase().includes(filterText) ||
-        (repo.language && repo.language.toLowerCase().includes(filterText)) ||
-        (repo.description && repo.description.toLowerCase().includes(filterText)) ||
-        repo.nameWithOwner.toLowerCase().includes(filterText)
-      );
-    })
-    .sort((a, b) => {
-      // Use case-insensitive sorting for string properties
-      let x = a[orderProp];
-      let y = b[orderProp];
-      if (typeof x === 'string') x = x.toLowerCase();
-      if (typeof y === 'string') y = y.toLowerCase();
-      return x < y ? -1 : x > y ? 1 : 0;
-    });
-  const publishedItems = items
-    .filter((repo) => {
-      return (!publishedOnly || repo.published !== false);
-    });
-  if (items.length > 0 && publishedItems.length === 0) {
-    REPO_SECTION_ELEMENT.innerHTML = `<p>${items.length} unpublished package${items.length > 1 ? 's': ''} hidden.</p>`;
+  if (!allRepos.length) return; // still loading
+  const { items, hiddenUnpublished } = getVisibleRepos();
+  if (!items.length) {
+    REPO_SECTION_ELEMENT.innerHTML = hiddenUnpublished
+      ? `<p>${hiddenUnpublished} unpublished package${hiddenUnpublished > 1 ? 's' : ''} hidden.</p>`
+      : '';
     renderLetterJumpHtml([], false); // remove shortcut bar if it was showing
+    renderPaginationHtml(0, 0);
     return;
   }
+
+  const pageCount = Math.ceil(items.length / pageSize);
+  currentPage = Math.min(Math.max(currentPage, 1), pageCount);
+  const pageItems = items.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const isNameSort = orderProp === 'name';
-  renderLetterJumpHtml(publishedItems, isNameSort);
+  renderLetterJumpHtml(items, isNameSort);
+  renderPaginationHtml(items.length, pageCount);
   const seenLetters = new Set();
 
-  REPO_SECTION_ELEMENT.innerHTML = publishedItems
+  REPO_SECTION_ELEMENT.innerHTML = pageItems
     .map((repo) => {
       let anchorId = '';
       if (isNameSort) {
-        const firstChar = repo.name.charAt(0).toUpperCase();
-        const letter = /[A-Z]/.test(firstChar) ? firstChar : '#';
+        const letter = repoLetter(repo);
         if (!seenLetters.has(letter)) {
           seenLetters.add(letter);
           anchorId = `letter-${letter}`;
@@ -1088,7 +1087,7 @@ function renderRepoListHtml() {
       return `
   <div class="catalog-grid-item" ${anchorId ? `id="${anchorId}"` : ''}>
     ${repo.published !== false ? '' : '<span class="fa fa-lock catalog-lock-icon" title="Not published" aria-label="Not published"></span>'}
-    <a class="repoLink">
+    <a class="repoLink" data-repo="${encodeURIComponent(repo.nameWithOwner)}">
       <h3 class="text-center">
         <span title="Name">${repo.name}</span>
         <small><span title="Owner">${repo.owner}</span></small>
@@ -1130,40 +1129,59 @@ function renderRepoListHtml() {
   `;
     })
     .join('');
-  const repoLinks = document.getElementsByClassName('repoLink');
-  for (let i = 0; i < repoLinks.length; i++) {
-    repoLinks[i].addEventListener('click', () => {
-      const repo = encodeURIComponent(publishedItems[i].nameWithOwner);
-      setVisibleRepo(repo);
-    });
-  }
 }
 
 /**
- * Call when the user updates category (either through the UI or through the browser)
- *
- * @param {number} categoryIdx selected index of the category
+ * Turn a repository's record (from catalogIndex.json or intReposInfo.json)
+ * into the item the catalog list renders.
+ * @param {string} key the record's key, owner/repo
+ * @param {Object} info the record
+ * @returns {Object}
  */
-function onCategoryUpdate(categoryIdx) {
-  selectedCategoryIndex = categoryIdx;
-  console.log(`Category updated to index ${categoryIdx}, category: ${catData[categoryIdx]?.title}, repos count: ${topicRepos[categoryIdx]?.length}`);
-  // Show welcome text only for "All Software" category (index 0)
-  if (ELEMENT_WELCOME_TEXT) {
-    if (categoryIdx === 0) {
-      ELEMENT_WELCOME_TEXT.classList.remove(HIDDEN_CLASS);
-    } else {
-      ELEMENT_WELCOME_TEXT.classList.add(HIDDEN_CLASS);
-    }
-  }
-  renderRepoListHeaderHtml();
-  renderRepoListHtml();
+function toListItem(key, info) {
+  const item = {
+    nameWithOwner: info.nameWithOwner || key,
+    name: info.name || key.split('/').pop(),
+    description: info.description,
+    owner: ownerLogin(info.owner),
+    gitUrl: info.url,
+    homepageUrl: info.homepageUrl,
+    language: info.primaryLanguage ? info.primaryLanguage.name : '',
+    published: info.published,
+  };
+  if (info.cdash) item.cdash = info.cdash;
+  if (info.clangTidyMetrics) item.clangTidyMetrics = info.clangTidyMetrics;
+  if ('spackPackage' in info) item.spackPackage = info.spackPackage;
+  // Worked out once here rather than on every keystroke and re-sort.
+  item.searchText = [item.name, item.owner, item.language, item.description, item.nameWithOwner]
+    .filter(Boolean)
+    .join('\n')
+    .toLowerCase();
+  item.nameSortKey = item.name.toLowerCase();
+  item.ownerSortKey = (item.owner || '').toLowerCase();
+  return item;
+}
+
+/**
+ * Load the catalog list: catalogIndex.json, which the Pages workflow writes
+ * (.github/scripts/build_catalog_data.py), or without it, as in a local
+ * build, the full intReposInfo.json.
+ * @returns {Promise<Array>} items for allRepos
+ */
+function loadRepoIndex() {
+  const dataDir = `${window.config.baseUrl}/explore/github-data`;
+  const load = (file) =>
+    fetch(`${dataDir}/${file}`).then((res) => (res.ok ? res.json() : Promise.reject(new Error(`${file}: ${res.status}`))));
+  return load('catalogIndex.json')
+    .catch(() => load('intReposInfo.json'))
+    .then((json) => Object.entries(json.data).map(([key, info]) => toListItem(key, info)));
 }
 
 ////////////////////////////////////////////////
 ///////////// MAIN UPDATE FUNCTIONS /////////////
 ////////////////////////////////////////////////
 
-function showCategoryList() {
+function showRepoList() {
   setTimeout(() => window.scrollTo({ top: 0, behavior: 'auto' }), 0);
   ELEMENTS_ONLY_LIST.forEach((ele) => ele.classList.remove(HIDDEN_CLASS));
   ELEMENTS_ONLY_SINGLE_REPO.forEach((ele) => ele.classList.add(HIDDEN_CLASS));
@@ -1255,7 +1273,7 @@ function renderWithPassword(repoName, passwordHash, onUnlock) {
 
 /**
  *
- * User has selected a visible repository. If user selects empty repository, render category list instead.
+ * User has selected a visible repository. If user selects empty repository, render the list instead.
  *
  * @param {string} newValue the next repo to change
  * @param {boolean} shouldPushState Set to true the first time the user navigates to the catalog, or navigates from history.
@@ -1265,134 +1283,29 @@ function renderWithPassword(repoName, passwordHash, onUnlock) {
 function setVisibleRepo(newValue, shouldPushState) {
   visibleRepo = newValue;
   if (!visibleRepo) {
-    if (!hasUserVisitedCategoryListPageYet) {
-      hasUserVisitedCategoryListPageYet = true;
-      // init
-      fetch(`${window.config.baseUrl}/catalog/category_info.json`)
-        .then((res) => res.json())
-        .then((catInfoJson) => {
-          Object.values(catInfoJson.data)
-            .map((data) => {
-              data['displayTitle'] = titleCase(data.title);
-              // this is used both in the URL and the HTML ID
-              data['urlParam'] = categoryToUrl(data.title);
-              return data;
-            })
-            .sort((a, b) => {
-              const x = a['displayTitle'];
-              const y = b['displayTitle'];
-              return x < y ? -1 : x > y ? 1 : 0;
-            })
-            .forEach((category) => catData.push(category));
-          // Category tabs are no longer shown in the UI - always list all software.
-          // (catData/topicRepos are still populated per-category below since that
-          // grouping is still useful internally, e.g. for ordering.)
-          selectedCategoryIndex = 0;
-          renderRepoListHeaderHtml();
-
-          // map topics to categories - first try CASS explicit mapping, then fall back to topics
-          fetch(`${window.config.baseUrl}/catalog/category_mapping.json`)
-            .then((res) => res.json())
-            .then((cassMapping) => {
-              // Initialize category arrays with CASS mapping
-              catData.forEach((category) => {
-                const catRepos = [];
-                const cassRepos = cassMapping.data[category.title] || [];
-                // Add repos from CASS explicit mapping
-                cassRepos.forEach((repoName) => {
-                  catRepos.push({ nameWithOwner: repoName });
-                });
-                topicRepos.push(catRepos);
-              });
-
-              // Return promise to continue chain
-              return fetch(`${window.config.baseUrl}/explore/github-data/intRepos_Topics.json`);
-            })
-            .then((res) => res.json())
-            .then((topicJson) => {
-              const reposObj = topicJson.data;
-              // Add additional repos based on topics (that aren't already in CASS mapping)
-              catData.forEach((category, idx) => {
-                for (let r in reposObj) {
-                  // Check if repo is already in this category from CASS mapping
-                  const alreadyAdded = topicRepos[idx].some(existing => existing.nameWithOwner === r);
-                  if (!alreadyAdded) {
-                    const repo = reposObj[r];
-                    const topics = [];
-                    repo.repositoryTopics.nodes.forEach((node) => {
-                      topics.push(node.topic.name);
-                    });
-                    if (containsTopics(category.topics, topics)) {
-                      topicRepos[idx].push({ nameWithOwner: r });
-                    }
-                  }
-                }
-              });
-
-              // Return promise to continue chain
-              return fetch(`${window.config.baseUrl}/explore/github-data/intReposInfo.json`);
-            })
-            .then((res) => res.json())
-            .then((infoJson) => {
-              const reposInfoObj = infoJson.data;
-              // "ALL SOFTWARE" (topicRepos[0]) is meant to include every repo we
-              // have data for, but the CASS mapping and topics-based passes above
-              // only find repos that have GitHub topics data -- a GitLab-hosted
-              // repo (see the GitLab-support collector) never appears in
-              // intRepos_Topics.json, so it would otherwise silently never make
-              // it into the list. Backfill any repo missing from that pass.
-              for (let r in reposInfoObj) {
-                const alreadyAdded = topicRepos[0].some((existing) => existing.nameWithOwner === r);
-                if (!alreadyAdded) {
-                  topicRepos[0].push({ nameWithOwner: r });
-                }
-              }
-              for (let repo in reposInfoObj) {
-                    //reposInfoObj[repo] is the actual repo object
-                    for (let j in topicRepos) {
-                      //var category is array of objects
-                      const category = topicRepos[j];
-                      for (let count in category) {
-                        // category[count] is a specific repo within a category
-                        //if we find a repo that is included in the category repos, we save more info on it
-                        if (category[count].nameWithOwner === reposInfoObj[repo].nameWithOwner) {
-                          //save only necessary data fields
-                          category[count]['name'] = reposInfoObj[repo].name;
-                          category[count]['description'] = reposInfoObj[repo].description;
-                          category[count]['ownerAvatar'] = reposInfoObj[repo].owner.avatarUrl;
-                          category[count]['owner'] = ownerLogin(reposInfoObj[repo].owner);
-                          category[count]['gitUrl'] = reposInfoObj[repo].url;
-                          category[count]['homepageUrl'] = reposInfoObj[repo].homepageUrl;
-                          if (reposInfoObj[repo].primaryLanguage) {
-                            category[count]['language'] = reposInfoObj[repo].primaryLanguage.name;
-                          } else {
-                            category[count]['language'] = '';
-                          }
-                          if (reposInfoObj[repo].cdash) {
-                            category[count]['cdash'] = reposInfoObj[repo].cdash
-                          }
-                          category[count]['published'] = reposInfoObj[repo].published;
-                          if ('spackPackage' in reposInfoObj[repo]) {
-                            category[count]['spackPackage'] = reposInfoObj[repo].spackPackage;
-                          }
-                        }
-                      }
-                    }
-                  }
-                  renderRepoListHtml();
-                });
+    if (!hasListLoaded) {
+      hasListLoaded = true;
+      REPO_SECTION_ELEMENT.innerHTML = '<p>Loading packages…</p>';
+      loadRepoIndex()
+        .then((repos) => {
+          allRepos = repos;
+          renderRepoListHtml();
+        })
+        .catch((err) => {
+          console.error('Could not load the catalog', err);
+          REPO_SECTION_ELEMENT.innerHTML = '<p>Error loading repositories.</p>';
         });
     }
-    showCategoryList();
+    showRepoList();
   } else {
     renderSingleRepo(decodeURIComponent(visibleRepo));
     showSingleRepo();
   }
   if (!shouldPushState) {
     window.history.pushState(
-      { categoryIndex: selectedCategoryIndex, repo: visibleRepo },
+      { repo: visibleRepo },
       '',
-      `?category=${catData[selectedCategoryIndex].urlParam}&repo=${visibleRepo}`,
+      visibleRepo ? `?repo=${visibleRepo}` : window.location.pathname,
     );
   }
 }
@@ -1456,8 +1369,11 @@ function rememberUnlock(repoName, passwordHash, remember) {
 ////////////////////// INIT /////////////////////////////////////
 /////////////////////////////////////////////////////////////////
 
-// Sets initial category page
+// Sets initial page
 const repoFromUrl = new URLSearchParams(window.location.search).get('repo') || '';
+// Record the repo in this first history entry too, so coming Back to it
+// shows that repo rather than the list.
+window.history.replaceState({ repo: repoFromUrl }, '');
 setVisibleRepo(repoFromUrl, true);
 
 ////////////////////////////////////////////////////////////////
@@ -1466,29 +1382,53 @@ setVisibleRepo(repoFromUrl, true);
 
 // searching
 document.getElementById('searchText').addEventListener('input', (e) => {
-  filterText = e.target.value.toLowerCase();
-  renderRepoListHtml();
-  // TODO test out debounce when we have a lot of data
-  // clearTimeout(searchTimeout);
-  // searchTimeout = setTimeout(() => {
-  //   filterText = e.target.value.toLowerCase();
-  //   renderRepoHtml();
-  // }, 1000);
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => {
+    filterText = e.target.value.toLowerCase();
+    currentPage = 1;
+    renderRepoListHtml();
+  }, SEARCH_DELAY_MS);
 });
 
 // sorting
 document.getElementById('orderProp').addEventListener('change', (e) => {
   orderProp = e.target.value;
+  currentPage = 1;
   renderRepoListHtml();
 });
 
 // Show published only
 document.getElementById('publishedOnly').addEventListener('change', (e) => {
   publishedOnly = e.target.checked;
+  currentPage = 1;
   renderRepoListHtml();
 });
 
-// back button on category list
+// repositories per page
+document.getElementById('pageSize').addEventListener('change', (e) => {
+  // Keep the first repository on screen in view on the new page size.
+  const firstShown = (currentPage - 1) * pageSize;
+  pageSize = Number(e.target.value);
+  currentPage = Math.floor(firstShown / pageSize) + 1;
+  renderRepoListHtml();
+});
+
+// page buttons
+ELEMENT_PAGINATION.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-page]');
+  if (!btn || btn.disabled) return;
+  currentPage = Number(btn.dataset.page);
+  renderRepoListHtml();
+  REPO_SECTION_ELEMENT.scrollIntoView({ behavior: 'auto', block: 'start' });
+});
+
+// opening a repository from the list
+REPO_SECTION_ELEMENT.addEventListener('click', (e) => {
+  const link = e.target.closest('a.repoLink');
+  if (link) setVisibleRepo(link.dataset.repo);
+});
+
+// back button on a repository's page
 document.getElementById('category-list-btn').addEventListener('click', () => {
   setVisibleRepo('');
 });
@@ -1499,11 +1439,5 @@ window.addEventListener('popstate', (e) => {
   const hasOldRepoState = !!oldRepoState;
   if (!hasOldRepoState || oldRepoState !== visibleRepo) {
     setVisibleRepo(hasOldRepoState ? oldRepoState : '', true);
-  }
-
-  const oldCategoryState = e.state?.categoryIndex;
-  const hasOldCategoryState = typeof oldCategoryState === 'number';
-  if (!hasOldCategoryState || oldCategoryState !== selectedCategoryIndex) {
-    onCategoryUpdate(hasOldCategoryState ? oldCategoryState : 0);
   }
 });

@@ -530,8 +530,11 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
     div.innerHTML = html;
     const text = div.textContent || '';
     const m = text.match(/Score:\s*([\d.]+)\/(\d+)/);
-    if (!m) return null;
-    const raw = +m[1], denom = +m[2];
+    // "Score: Not collected": rows are shown but none is judged ✓ or ✗
+    // (4.3.7's unscored Scalability Assessment, or every row unavailable).
+    // An empty wheel, not the full one a section without a Score line gets.
+    const unscored = !m && /Score:\s*Not collected/.test(text);
+    if (!m && !unscored) return null;
     let failing = 0, na = 0, rows = 0;
     div.querySelectorAll('p').forEach(p => {
       if (p.classList.contains('sub-detail')) return;
@@ -541,6 +544,8 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
       if (p.textContent.includes('✗')) failing++;
       else if (/\bN\/A\b|not applicable/i.test(p.textContent)) na++;
     });
+    if (unscored) return { filled: 0, failing: 0, na, total: Math.max(rows, 1), label: 'Not collected' };
+    const raw = +m[1], denom = +m[2];
     // The collector's own denominator only counts sub-metrics it actually
     // scored -- one not implemented yet, or unavailable this run
     // has a row here but isn't part of that count. Widen the wheel to the

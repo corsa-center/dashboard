@@ -205,6 +205,13 @@
 
 .pw-report-link .fa { margin-right: 3px; }
 
+/* Shown whether or not the package has a report. */
+.pw-catalog-link {
+  display: inline-block;
+  .fa { margin-right: 3px; }
+}
+.pw-has-report .pw-catalog-link { margin-left: 16px; }
+
 .pw-dim-report-link {
   margin-left: 10px;
   color: rgba(255, 255, 255, 0.85);

@@ -523,6 +523,7 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
     div.innerHTML = html;
     let n = 0;
     div.querySelectorAll('p').forEach(p => {
+      if (p.classList.contains('reported')) return;
       const s = p.querySelector('strong');
       if (!s) return;
       if (!SCORE_KEYS.has(s.textContent.replace(':', '').trim().toLowerCase())) n++;
@@ -543,7 +544,9 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
     if (!m && !unscored) return null;
     let failing = 0, na = 0, rows = 0;
     div.querySelectorAll('p').forEach(p => {
-      if (p.classList.contains('sub-detail')) return;
+      // A project-reported row (corsa-center/metrics indicators) is shown
+      // but never judged, so it takes no slot in the wheel.
+      if (p.classList.contains('sub-detail') || p.classList.contains('reported')) return;
       if (!p.querySelector('strong')) return;
       if (SCORE_KEYS.has(p.querySelector('strong').textContent.replace(':', '').trim().toLowerCase())) return;
       rows++;
@@ -804,7 +807,9 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
         body.innerHTML = bodyHTML;
         attachTooltipHandlers(body);
         body.querySelectorAll('p').forEach(p => {
-          if (p.classList.contains('sub-detail')) return;
+          // A project-reported row keeps the default colour: it was
+          // reported, not measured, so it is neither a pass nor a fail.
+          if (p.classList.contains('sub-detail') || p.classList.contains('reported')) return;
           const t = p.textContent;
           // "Not yet collected" is the wording in metrics written before
           // corsa-center/metrics split it into these two.

@@ -637,7 +637,7 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
       : null;
   const reportAnchor = (dim, item) => `${reportUrl}#${dim.id}-${item.key}`;
   // How every row is measured, in full: corsa-center/metrics's catalog.
-  const catalogLink = `<a class="pw-report-link" href="${METRICS_CATALOG_URL}" target="_blank" rel="noopener"><span class="fa fa-book"></span> How metrics are measured</a>`;
+  const catalogLink = `<a class="pw-catalog-link" href="${METRICS_CATALOG_URL}" target="_blank" rel="noopener"><span class="fa fa-book"></span> How metrics are measured</a>`;
   const fullReportHTML = `<div class="pw-report-row">${reportUrl
     ? `<a class="pw-report-link" href="${reportUrl}" target="_blank" rel="noopener"><span class="fa fa-file-text-o"></span> Full report</a> `
     : ''}${catalogLink}</div>`;
@@ -872,15 +872,15 @@ const SECTION_DESCRIPTIONS = {
   'quality/supply_chain': 'Assesses the transparency and verifiability of the build and distribution pipeline, including bill-of-materials publication, build provenance, and dependency currency.',
 };
 
-/**
- * Descriptions for each CASS v3 sub-metric, sourced from the
- * CASS Sustainability Metrics Report v3.
- */
+// How every row is measured, in full: corsa-center/metrics's catalog.
 const METRICS_CATALOG_URL = 'https://github.com/corsa-center/metrics/blob/main/docs/METRICS_CATALOG.md';
 
-// The CASS report's description of each row: what the report asks for. Shown,
-// marked as the report's, only for data without corsa-center/metrics's own
-// explanation of how the row is measured.
+/**
+ * Each CASS v3 sub-metric's description in the CASS Sustainability Metrics
+ * Report v3: what the report asks for. Shown, marked as the report's, only
+ * for data without corsa-center/metrics's own explanation of how the row
+ * is measured.
+ */
 const SUBMETRIC_DESCRIPTIONS = {
   // 4.1.1 Software Citation and Adoption
   "Enhanced Citations and Mentions": "Advanced tools, including Semantic Scholar's enhanced API (2024), OpenAlex's comprehensive scholarly database, and AI-powered citation extraction from preprints and grey literature.",

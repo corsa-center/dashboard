@@ -636,9 +636,11 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
       ? `${window.config.baseUrl}/explore/github-data/${encodeURIComponent(repoName.split('/')[1])}-metrics/report.html`
       : null;
   const reportAnchor = (dim, item) => `${reportUrl}#${dim.id}-${item.key}`;
-  const fullReportHTML = reportUrl
-    ? `<div class="pw-report-row"><a class="pw-report-link" href="${reportUrl}" target="_blank" rel="noopener"><span class="fa fa-file-text-o"></span> Full report</a></div>`
-    : '';
+  // How every row is measured, in full: corsa-center/metrics's catalog.
+  const catalogLink = `<a class="pw-report-link" href="${METRICS_CATALOG_URL}" target="_blank" rel="noopener"><span class="fa fa-book"></span> How metrics are measured</a>`;
+  const fullReportHTML = `<div class="pw-report-row">${reportUrl
+    ? `<a class="pw-report-link" href="${reportUrl}" target="_blank" rel="noopener"><span class="fa fa-file-text-o"></span> Full report</a> `
+    : ''}${catalogLink}</div>`;
 
   const passingBlades = legendBoxCluster(DIMENSIONS.map(d => d.color));
   const failingBlades = legendBoxCluster(DIMENSIONS.map(d => d.muted));
@@ -748,6 +750,16 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
 
       const itemDef = dim.items.find(i => i.key === card.dataset.key);
       const data    = sectionData(dimData, itemDef);
+      // How each row is measured, written by corsa-center/metrics
+      // (config/explanations.yaml). Data from before it has none: the
+      // CASS report's description of the row stands in, marked as such,
+      // since it says what the report asks for, not what is measured.
+      const explanations = (itemDef && (sectionEntry(dimData, itemDef) || {}).explanations) || {};
+      const describe = label => {
+        const text = explanations[label];
+        if (typeof text === 'string' && text) return text;
+        return SUBMETRIC_DESCRIPTIONS[label] ? `From the CASS report: ${SUBMETRIC_DESCRIPTIONS[label]}` : null;
+      };
 
       const opening = card !== activeCard;
       if (activeCard) { activeCard.classList.remove('active'); activeCard = null; }
@@ -779,7 +791,7 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
           // since the pinwheel's compact blades have no per-sub-metric identity
           // to color individually (they're a filled/failing/na count, not a map).
           bodyHTML = itemDef.subMetrics.map(sm => {
-            const desc = SUBMETRIC_DESCRIPTIONS[sm];
+            const desc = describe(sm);
             const sup = desc
               ? `<sup class="metric-help" tabindex="0" role="button" aria-label="About ${escapeAttr(sm)}" data-desc="${escapeAttr(desc)}">?</sup>`
               : '';
@@ -798,7 +810,7 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
         bodyHTML = bodyHTML.replace(/✓/g, '<span style="color:#16a34a;font-weight:600">✓</span>');
         bodyHTML = bodyHTML.replace(/✗/g, '<span style="color:#dc2626;font-weight:600">✗</span>');
         // Inject sub-metric help tooltips for collected sections
-        if (data) bodyHTML = addSubmetricTooltips(bodyHTML);
+        if (data) bodyHTML = addSubmetricTooltips(bodyHTML, describe);
 
         const body = panel.querySelector('.pw-detail-body');
         body.innerHTML = bodyHTML;
@@ -864,6 +876,11 @@ const SECTION_DESCRIPTIONS = {
  * Descriptions for each CASS v3 sub-metric, sourced from the
  * CASS Sustainability Metrics Report v3.
  */
+const METRICS_CATALOG_URL = 'https://github.com/corsa-center/metrics/blob/main/docs/METRICS_CATALOG.md';
+
+// The CASS report's description of each row: what the report asks for. Shown,
+// marked as the report's, only for data without corsa-center/metrics's own
+// explanation of how the row is measured.
 const SUBMETRIC_DESCRIPTIONS = {
   // 4.1.1 Software Citation and Adoption
   "Enhanced Citations and Mentions": "Advanced tools, including Semantic Scholar's enhanced API (2024), OpenAlex's comprehensive scholarly database, and AI-powered citation extraction from preprints and grey literature.",
@@ -1022,16 +1039,17 @@ function escapeAttr(str) {
 
 /**
  * Post-process a CASS section's HTML string to insert a clickable "?"
- * superscript after each sub-metric label that has a known description.
+ * superscript after each sub-metric label that has a description.
  * Only targets main-metric rows (<p><strong>Label:</strong>), not sub-detail rows.
  * @param {string} html Raw HTML string from metrics.json data field
+ * @param {function(string): ?string} describe A row label's description, or null
  * @returns {string} HTML string with tooltip superscripts injected
  */
-function addSubmetricTooltips(html) {
+function addSubmetricTooltips(html, describe) {
   return html.replace(
     /<p(?! class)[^>]*><strong>([^<]+):<\/strong>/g,
     (match, label) => {
-      const desc = SUBMETRIC_DESCRIPTIONS[label.trim()];
+      const desc = describe(label.trim());
       if (!desc) return match;
       const sup = `<sup class="metric-help" tabindex="0" role="button" `
         + `aria-label="About ${escapeAttr(label.trim())}" `

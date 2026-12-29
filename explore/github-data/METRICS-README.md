@@ -141,6 +141,10 @@ Files written since [corsa-center/metrics#110](https://github.com/corsa-center/m
 - **formatted**: the same `impact`, `ecosystem` and `quality` sections. The dashboard reads them from here, falling back to the top level for older files. The top-level copies will be dropped once every file the dashboard can show has `formatted`.
 - **metrics**: the raw measurements the scores and sections were computed from: `overall_score`, then per dimension its `score`, `score_components` (each sub-collector's percentage) and each sub-collector's result. The dashboard doesn't read it.
 
+Files written since [corsa-center/metrics#177](https://github.com/corsa-center/metrics/pull/177) also have the following. `js/metrics-panels.js` shows them above the metric cards, and leaves a panel out when its field is missing:
+- **improvements**: the rows not met and their advice, for "What to improve": `section`, `path`, `label`, `kind` (`quick`, `ongoing` or `context`), `text`, optional `url` and `guides` links, and `anchor`, the row's place in `report.html`.
+- **history**: the `overall`, `impact`, `ecosystem` and `quality` scores on each `date` collected in the year before, oldest first, for "Scores over time". The chart needs two days.
+
 ### Metric Objects
 Each metric contains:
 - **title**: Human-readable name

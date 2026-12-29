@@ -661,7 +661,8 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
       ${lastUpdatedHTML}
       ${fullReportHTML}
       ${legendHTML}
-    </div>`;
+    </div>
+    ${metrics ? MetricsPanels.improvementsHTML(metrics.improvements, reportUrl) + MetricsPanels.historyHTML(metrics.history) : ''}`;
 
   DIMENSIONS.forEach(dim => {
     const dimData = sections ? sections[dim.id] : null;
@@ -717,6 +718,7 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
 
   html += '</div>';
   metricsSection.innerHTML = html;
+  if (metrics) MetricsPanels.wire(metricsSection, metrics.history);
 
   if (reportUrl && isPreview) {
     metricsSection.querySelector('.pw-metrics-container').classList.add('pw-has-report');

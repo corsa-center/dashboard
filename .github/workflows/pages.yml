@@ -78,8 +78,8 @@ jobs:
 
           # Collection runs in batches, so one day's directory can be
           # partial: give each package its newest metrics from the last
-          # week, applying days oldest first.
-          CUTOFF=$(date -u -d '7 days ago' +%Y%m%d)
+          # 30 days, applying days oldest first. The page shows their date.
+          CUTOFF=$(date -u -d '30 days ago' +%Y%m%d)
           shopt -s nullglob
           for day_dir in $(ls -d "$SRC"/[0-9]*/ | sort); do
             day=$(basename "$day_dir")

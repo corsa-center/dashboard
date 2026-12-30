@@ -409,8 +409,9 @@ function fetchMetrics(repoName) {
 
 /**
  * Render ecosystem metrics as a pinwheel card grid.
- * Each sub-metric is a petal: color=meets threshold, pale=below threshold, gray=shown but not
- * scored, dashed outline=not implemented or unavailable, none=not applicable (see rowState).
+ * Each sub-metric is a petal: color=meets threshold, or has a value that isn't scored;
+ * pale=below threshold, or nothing found; dashed outline=not implemented or unavailable;
+ * no petal=not applicable (see rowState).
  * Works for any repository — data comes from {repo}-metrics/metrics.json.
  * @param {Object|null} metrics parsed metrics.json (null = no data available)
  * @param {string} repoName repository name (owner/repo format)
@@ -522,8 +523,9 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
   // What a metric row shows, for its petal and its text alike:
   //   met       ✓, or in a section of plain counts, a count above zero
   //   below     ✗
-  //   unscored  shown without a verdict: context, scored in another section,
-  //             or too little to judge
+  //   some      a value shown without a verdict: context, scored in another
+  //             section, or too little to judge
+  //   none      the same, but zero, nothing found, or not measurable
   //   missing   not implemented yet, or unavailable this run
   //   na        doesn't apply to this project
   // null for a line that isn't a metric: the score, a detail line, or a row
@@ -540,10 +542,18 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
     // "Not yet collected" is the wording in metrics written before
     // corsa-center/metrics split it into the other two.
     if (/Not yet implemented|Unavailable|Not yet collected/.test(text)) return 'missing';
-    // Only a value that starts with a number is a count: "Not measurable:
-    // over 10,000 papers" isn't one.
-    const count = text.slice(text.indexOf(':') + 1).match(/^\s*([\d,]+(?:\.\d+)?)/);
-    return isCounts && count && parseFloat(count[1].replace(/,/g, '')) > 0 ? 'met' : 'unscored';
+    const value = text.slice(text.indexOf(':') + 1).trim();
+    if (!hasValue(value)) return 'none';
+    return isCounts && /^[\d,.]*[1-9]/.test(value) ? 'met' : 'some';
+  }
+
+  // Whether an unscored value says there is something. What follows the value
+  // ("0 comments per issue (median) -- only 2 sampled", "0.0/100") explains
+  // it, so a number there doesn't count.
+  function hasValue(value) {
+    const head = value.split(/;| -- |\(|\/\d/)[0].trim();
+    if (!head || /^(no|not|none)\b/i.test(head) || /isn't stated/.test(head)) return false;
+    return !/\d/.test(head) || /[1-9]/.test(head);
   }
 
   // Whether a section holds plain counts under a percentage score
@@ -557,7 +567,7 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
 
   // How many of a section's rows are in each state.
   function countStates(html) {
-    const counts = { met: 0, below: 0, unscored: 0, missing: 0, na: 0 };
+    const counts = { met: 0, below: 0, some: 0, none: 0, missing: 0, na: 0 };
     const div = document.createElement('div');
     div.innerHTML = html;
     const isCounts = isCountSection(html);
@@ -581,9 +591,8 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
     const ri = S * 0.13;
     const bPath = bladePath(S);
     const petals = [
-      [counts.met, `fill="${color}"`],
-      [counts.below, `fill="${muted}"`],
-      [counts.unscored, 'fill="#94a3b8"'],
+      [counts.met + counts.some, `fill="${color}"`],
+      [counts.below + counts.none, `fill="${muted}"`],
       [counts.missing, 'fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 2"'],
     ].flatMap(([n, style]) => Array(n).fill(style));
     let paths = petals.map((style, i) => {
@@ -645,9 +654,8 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
   const failingBlades = legendBoxCluster(DIMENSIONS.map(d => d.muted));
   const legendHTML = `
     <div class="pw-legend" role="note" aria-label="Metric blade legend. Blade color matches each dimension's section color.">
-      <span class="pw-legend-item">${passingBlades}Collected, meets threshold</span>
-      <span class="pw-legend-item">${failingBlades}Collected, below threshold</span>
-      <span class="pw-legend-item"><span class="pw-legend-swatch pw-legend-swatch--unscored"></span>Shown, not scored</span>
+      <span class="pw-legend-item">${passingBlades}Meets threshold, or has a value that isn't scored</span>
+      <span class="pw-legend-item">${failingBlades}Below threshold, or nothing found</span>
       <span class="pw-legend-item"><span class="pw-legend-swatch pw-legend-swatch--missing"></span>Not yet implemented or unavailable this run</span>
       ${hasClangTidyMetrics ? '<span class="pw-legend-item"><span class="pw-legend-badge">&#9670;</span>Explorable via external tool</span>' : ''}
     </div>`;
@@ -679,7 +687,7 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
       const isPending = !data;
       const counts = data
         ? countStates(data)
-        : { met: 0, below: 0, unscored: 0, missing: item.blades || 4, na: 0 };
+        : { met: 0, below: 0, some: 0, none: 0, missing: item.blades || 4, na: 0 };
 
       html += `<div class="metric-card pw-card ${data ? 'has-data' : ''}"
                     style="color:${isPending ? '#94a3b8' : dim.color}"

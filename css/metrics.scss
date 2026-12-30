@@ -243,8 +243,7 @@
   flex-shrink: 0;
   display: inline-block;
 }
-.pw-legend-swatch--unscored { background: #94a3b8; }
-.pw-legend-swatch--missing  { background: none; border: 2px dashed #94a3b8; }
+.pw-legend-swatch--missing { background: none; border: 2px dashed #94a3b8; }
 
 // Meets-threshold/below-threshold legend icons: one box per dimension, in
 // that dimension's real color -- see legendBoxCluster().
@@ -652,7 +651,7 @@
   // A metric row by its state (rowState in js/catalog.js).
   .pw-row-met strong { color: #16a34a; }
   .pw-row-below strong { color: #dc2626; }
-  .pw-row-unscored strong { color: #475569; }
+  .pw-row-some strong, .pw-row-none strong { color: #475569; }
   .pw-row-missing, .pw-row-missing strong { color: #94a3b8; font-style: italic; }
   .pw-row-na, .pw-row-na strong { color: #94a3b8; }
   .pw-pending-sub { color: #94a3b8; font-style: italic; margin: 3px 0; }

@@ -409,7 +409,8 @@ function fetchMetrics(repoName) {
 
 /**
  * Render ecosystem metrics as a pinwheel card grid.
- * Each sub-metric is a blade: color=meets threshold, muted=below threshold, gray=not collected.
+ * Each sub-metric is a petal: color=meets threshold, pale=below threshold, gray=shown but not
+ * scored, dashed outline=not implemented or unavailable, none=not applicable (see rowState).
  * Works for any repository — data comes from {repo}-metrics/metrics.json.
  * @param {Object|null} metrics parsed metrics.json (null = no data available)
  * @param {string} repoName repository name (owner/repo format)
@@ -518,55 +519,53 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
   // ── Helpers ─────────────────────────────────────────────────────────────────
   const SCORE_KEYS = new Set(['score', 'compliance score']);
 
-  function countSubItems(html) {
-    const div = document.createElement('div');
-    div.innerHTML = html;
-    let n = 0;
-    div.querySelectorAll('p').forEach(p => {
-      if (p.classList.contains('reported')) return;
-      const s = p.querySelector('strong');
-      if (!s) return;
-      if (!SCORE_KEYS.has(s.textContent.replace(':', '').trim().toLowerCase())) n++;
-    });
-    return n || 4;
+  // What a metric row shows, for its petal and its text alike:
+  //   met       ✓, or in a section of plain counts, a count above zero
+  //   below     ✗
+  //   unscored  shown without a verdict: context, scored in another section,
+  //             or too little to judge
+  //   missing   not implemented yet, or unavailable this run
+  //   na        doesn't apply to this project
+  // null for a line that isn't a metric: the score, a detail line, or a row
+  // the project reported itself (corsa-center/metrics indicators).
+  function rowState(p, isCounts) {
+    if (p.classList.contains('sub-detail') || p.classList.contains('reported')) return null;
+    const strong = p.querySelector('strong');
+    const text = p.textContent;
+    const label = text.split(':')[0].trim().toLowerCase();
+    if (!strong || SCORE_KEYS.has(label)) return null;
+    if (text.includes('✗')) return 'below';
+    if (text.includes('✓')) return 'met';
+    if (/\bN\/A\b|not applicable/i.test(text)) return 'na';
+    // "Not yet collected" is the wording in metrics written before
+    // corsa-center/metrics split it into the other two.
+    if (/Not yet implemented|Unavailable|Not yet collected/.test(text)) return 'missing';
+    // Only a value that starts with a number is a count: "Not measurable:
+    // over 10,000 papers" isn't one.
+    const count = text.slice(text.indexOf(':') + 1).match(/^\s*([\d,]+(?:\.\d+)?)/);
+    return isCounts && count && parseFloat(count[1].replace(/,/g, '')) > 0 ? 'met' : 'unscored';
   }
 
-  function parseScore(html) {
-    if (!html) return null;
+  // Whether a section holds plain counts under a percentage score
+  // ("Citation Score: 30.0/100") rather than rows judged ✓ or ✗.
+  function isCountSection(html) {
     const div = document.createElement('div');
     div.innerHTML = html;
-    const text = div.textContent || '';
-    const m = text.match(/Score:\s*([\d.]+)\/(\d+)/);
-    // "Score: Not collected": rows are shown but none is judged ✓ or ✗
-    // (4.3.7's unscored Scalability Assessment, or every row unavailable).
-    // An empty wheel, not the full one a section without a Score line gets.
-    const unscored = !m && /Score:\s*Not collected/.test(text);
-    if (!m && !unscored) return null;
-    let failing = 0, na = 0, rows = 0;
+    const m = div.textContent.match(/Score:\s*[\d.]+\/(\d+)/);
+    return Boolean(m) && +m[1] > 20;
+  }
+
+  // How many of a section's rows are in each state.
+  function countStates(html) {
+    const counts = { met: 0, below: 0, unscored: 0, missing: 0, na: 0 };
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    const isCounts = isCountSection(html);
     div.querySelectorAll('p').forEach(p => {
-      // A project-reported row (corsa-center/metrics indicators) is shown
-      // but never judged, so it takes no slot in the wheel.
-      if (p.classList.contains('sub-detail') || p.classList.contains('reported')) return;
-      if (!p.querySelector('strong')) return;
-      if (SCORE_KEYS.has(p.querySelector('strong').textContent.replace(':', '').trim().toLowerCase())) return;
-      rows++;
-      if (p.textContent.includes('✗')) failing++;
-      else if (/\bN\/A\b|not applicable/i.test(p.textContent)) na++;
+      const state = rowState(p, isCounts);
+      if (state) counts[state]++;
     });
-    if (unscored) return { filled: 0, failing: 0, na, total: Math.max(rows, 1), label: 'Not collected' };
-    const raw = +m[1], denom = +m[2];
-    // The collector's own denominator only counts sub-metrics it actually
-    // scored -- one not implemented yet, or unavailable this run
-    // has a row here but isn't part of that count. Widen the wheel to the
-    // number of sub-metric rows actually present so those still claim a
-    // (gray, not-collected) slot instead of shrinking the whole wheel.
-    if (denom <= 20) return { filled: raw, failing, na, total: Math.max(denom, rows), label: `${raw}/${denom}` };
-    // A percentage score (e.g. "30.0/100") is a single computed value, not
-    // a per-row pass/fail verdict -- every row here is a plain data point
-    // that was successfully collected, not a "failing" check. Show them all
-    // as collected; the score itself is reported as text, not wedge fill.
-    const total = countSubItems(html);
-    return { filled: total - na, failing: 0, na, total, label: `${raw}/${denom}` };
+    return counts;
   }
 
   // Single pinwheel-blade outline, drawn pointing "up" from a local origin
@@ -576,27 +575,24 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
     return `M ${-rw} ${-ri} C ${-sw*1.1} ${-(ri+R)*0.42}, ${-sw*0.3+leanX} ${-R*0.82}, ${leanX} ${-R} C ${sw*0.7+leanX} ${-R*0.82}, ${sw*1.0} ${-(ri+R)*0.42}, ${rw} ${-ri} Z`;
   }
 
-  function pinwheelSVG(filled, failing, na, total, color, muted) {
+  // One petal per row, by state. A row that doesn't apply has none.
+  function pinwheelSVG(counts, color, muted) {
     const S = 64, cx = S / 2, cy = S / 2;
     const ri = S * 0.13;
     const bPath = bladePath(S);
-    const GRAY = '#d1d5db';
-    const NA_STROKE = '#94a3b8';
-    let paths = '';
-    for (let i = 0; i < total; i++) {
-      const deg = (360 / total) * i;
-      const t = `translate(${cx},${cy}) rotate(${deg.toFixed(1)})`;
-      if (i < filled) {
-        paths += `<path d="${bPath}" fill="${color}" transform="${t}"/>`;
-      } else if (i < filled + failing) {
-        paths += `<path d="${bPath}" fill="${muted}" transform="${t}"/>`;
-      } else if (i < filled + failing + na) {
-        paths += `<path d="${bPath}" fill="none" stroke="${NA_STROKE}" stroke-width="1.5" stroke-dasharray="3 2" transform="${t}"/>`;
-      } else {
-        paths += `<path d="${bPath}" fill="${GRAY}" transform="${t}"/>`;
-      }
-    }
-    paths += `<circle cx="${cx}" cy="${cy}" r="${ri*0.75}" fill="#fff" stroke="#e2e8f0" stroke-width="1"/>`;
+    const petals = [
+      [counts.met, `fill="${color}"`],
+      [counts.below, `fill="${muted}"`],
+      [counts.unscored, 'fill="#94a3b8"'],
+      [counts.missing, 'fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 2"'],
+    ].flatMap(([n, style]) => Array(n).fill(style));
+    let paths = petals.map((style, i) => {
+      const deg = (360 / petals.length) * i;
+      return `<path d="${bPath}" ${style} transform="translate(${cx},${cy}) rotate(${deg.toFixed(1)})"/>`;
+    }).join('');
+    paths += petals.length
+      ? `<circle cx="${cx}" cy="${cy}" r="${ri*0.75}" fill="#fff" stroke="#e2e8f0" stroke-width="1"/>`
+      : `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="14" fill="#64748b">N/A</text>`;
     return `<svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" xmlns="http://www.w3.org/2000/svg">${paths}</svg>`;
   }
 
@@ -651,8 +647,8 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
     <div class="pw-legend" role="note" aria-label="Metric blade legend. Blade color matches each dimension's section color.">
       <span class="pw-legend-item">${passingBlades}Collected, meets threshold</span>
       <span class="pw-legend-item">${failingBlades}Collected, below threshold</span>
-      <span class="pw-legend-item"><span class="pw-legend-swatch pw-legend-swatch--na"></span>Not applicable</span>
-      <span class="pw-legend-item"><span class="pw-legend-swatch pw-legend-swatch--pending"></span>Not yet implemented or unavailable this run</span>
+      <span class="pw-legend-item"><span class="pw-legend-swatch pw-legend-swatch--unscored"></span>Shown, not scored</span>
+      <span class="pw-legend-item"><span class="pw-legend-swatch pw-legend-swatch--missing"></span>Not yet implemented or unavailable this run</span>
       ${hasClangTidyMetrics ? '<span class="pw-legend-item"><span class="pw-legend-badge">&#9670;</span>Explorable via external tool</span>' : ''}
     </div>`;
 
@@ -680,24 +676,15 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
 
     dim.items.forEach(item => {
       const data = sectionData(dimData, item);
-      const score = parseScore(data);
-      const blades = item.blades || 4;
-      const filled = data ? (score ? score.filled : blades) : 0;
-      const failing = data ? (score ? score.failing : 0) : 0;
-      const na = data ? (score ? score.na : 0) : 0;
-      const total = score ? score.total : blades;
-      const collected = filled + failing;
       const isPending = !data;
-      const pwColor = isPending ? '#cbd5e1' : dim.color;
-      const pwMuted = isPending ? '#e2e8f0' : dim.muted;
-      const scoreHTML = data
-        ? `<span>${filled}/${collected} ●</span>` + (collected < total ? `<span class="pw-score-total"> /${total}</span>` : '')
-        : `<span class="pw-score-total">○ pending</span>`;
+      const counts = data
+        ? countStates(data)
+        : { met: 0, below: 0, unscored: 0, missing: item.blades || 4, na: 0 };
 
       html += `<div class="metric-card pw-card ${data ? 'has-data' : ''}"
                     style="color:${isPending ? '#94a3b8' : dim.color}"
                     data-dim="${dim.id}" data-key="${item.key}" title="${item.title}">
-        ${pinwheelSVG(filled, failing, na, total, pwColor, pwMuted)}
+        ${pinwheelSVG(counts, dim.color, dim.muted)}
         <div class="card-title">${item.short}</div>
       </div>`;
     });
@@ -820,29 +807,11 @@ function renderMetrics(metrics, repoName, hasClangTidyMetrics, previewReportUrl)
         const body = panel.querySelector('.pw-detail-body');
         body.innerHTML = bodyHTML;
         attachTooltipHandlers(body);
+        const isCounts = data ? isCountSection(data) : false;
         body.querySelectorAll('p').forEach(p => {
-          // A project-reported row keeps the default colour: it was
-          // reported, not measured, so it is neither a pass nor a fail.
-          if (p.classList.contains('sub-detail') || p.classList.contains('reported')) return;
-          const t = p.textContent;
-          // "Not yet collected" is the wording in metrics written before
-          // corsa-center/metrics split it into these two.
-          if (/Not yet implemented|Unavailable|Not yet collected/.test(t)) { p.classList.add('pw-not-collected'); return; }
-          const strong = p.querySelector('strong');
-          if (!strong) return;
-          if (t.includes('✓')) { strong.style.color = '#16a34a'; return; }
-          if (t.includes('✗')) { strong.style.color = '#dc2626'; return; }
-          // No ✓/✗ check mark -- a raw count or score (e.g. Citation &
-          // Adoption's GitHub Stars, Citation Score). There's no failing
-          // reading for a bare number, so just distinguish "there's evidence"
-          // (green) from "zero/no evidence" (gray) rather than guess a
-          // pass/fail threshold. Split on the first ':' rather than reading
-          // past <strong> directly, since a tooltipped label's injected
-          // <sup> leaves <strong> unclosed and it ends up wrapping the value.
-          const valueText = t.slice(t.indexOf(':') + 1);
-          const num = valueText.match(/[\d,]+(?:\.\d+)?/);
-          const value = num ? parseFloat(num[0].replace(/,/g, '')) : 0;
-          strong.style.color = value > 0 ? '#16a34a' : '#94a3b8';
+          // null: not a metric row, so it keeps the default color.
+          const state = rowState(p, isCounts);
+          if (state) p.classList.add(`pw-row-${state}`);
         });
         panel.classList.add('pw-detail-visible');
       }
